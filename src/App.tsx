@@ -25,6 +25,7 @@ import { SetupScreen } from './screens/SetupScreen'
 import { DataRepoScreen } from './screens/DataRepoScreen'
 import { TOKEN_WARN_DAYS, tokenExpiryStatus } from './lib/dates'
 import { isLeakedLockPassword } from './lib/legacy'
+import { LoadErrorScreen } from './screens/LoadErrorScreen'
 import { TokenGateScreen } from './screens/TokenGateScreen'
 import { useApp } from './store/AppContext'
 
@@ -61,6 +62,7 @@ export default function App() {
     isAdmin,
     currentUserEmail,
     tokenExpired,
+    loadError,
   } = useApp()
   const [tokenGateDismissed, setTokenGateDismissed] = useState(false)
   const [tab, setTab] = useState<Tab>('month')
@@ -123,6 +125,9 @@ export default function App() {
   // Startup failed because GitHub rejected the token: ask for a new one rather
   // than dropping back to setup (nothing can load without it).
   if (!storeKind && tokenExpired) return <TokenGateScreen />
+
+  // The saved connection couldn't be opened (usually no internet): keep it and offer a retry.
+  if (!storeKind && loadError) return <LoadErrorScreen />
 
   if (!storeKind) return <SetupScreen />
 

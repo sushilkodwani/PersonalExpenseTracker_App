@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { GitHubApiError, verifyRepoAccess, type CommitInfo } from '../lib/github'
+import { describeGitHubError, GitHubApiError, verifyRepoAccess, type CommitInfo } from '../lib/github'
 import type { ExpenseItem, Ledger, Month, Person, Settings } from '../types'
 import { PEOPLE } from '../types'
 import { type AccessRole, clearSavedEmail, getSavedEmail, resolveRole } from '../lib/auth'
@@ -62,6 +62,10 @@ interface AppState {
   flushSaves: () => Promise<boolean>
   /** GitHub rejected the token (401) — expired or replaced. */
   tokenExpired: boolean
+  /** Why the saved connection couldn't be opened at startup (e.g. no internet); the connection is kept. */
+  loadError: string | null
+  /** Try the saved connection again. */
+  retryLoad: () => Promise<void>
   /** Verify and store a new GitHub token for this device, then resume / retry saves. */
   replaceToken: (token: string) => Promise<void>
   clearError: () => void
@@ -88,6 +92,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [tokenExpired, setTokenExpired] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   // Kept in a ref so persist() always writes the newest version of a month,
@@ -133,26 +138,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setStore(s)
   }, [])
 
-  // Restore persisted config on first mount.
-  useEffect(() => {
+  /**
+   * Connect with the saved details. Nothing that goes wrong here deletes them: no
+   * connection, a GitHub outage or the hourly limit are all temporary, and a rejected
+   * token is fixed by entering a new one. Leaving for the connect screen is always the
+   * user's own choice (Disconnect storage).
+   */
+  const loadSaved = useCallback(async () => {
     const cfg = loadStoreConfig()
     if (!cfg) {
       setReady(true)
       return
     }
-    initFromStore(createStore(cfg))
-      .catch((e) => {
-        // A rejected token (expired or replaced) is fixable without starting
-        // over: keep the connection details and ask for the new token instead.
-        if (e instanceof GitHubApiError && e.status === 401) {
-          setTokenExpired(true)
-          return
-        }
-        setError(`Could not load data: ${(e as Error).message}`)
-        clearStoreConfig()
-      })
-      .finally(() => setReady(true))
+    setLoadError(null)
+    try {
+      await initFromStore(createStore(cfg))
+    } catch (e) {
+      if (e instanceof GitHubApiError && e.status === 401) setTokenExpired(true)
+      else setLoadError(describeGitHubError(e))
+    } finally {
+      setReady(true)
+    }
   }, [initFromStore])
+
+  // Restore the saved connection on first mount.
+  useEffect(() => {
+    void loadSaved()
+  }, [loadSaved])
+
+  const retryLoad = useCallback(async () => {
+    setReady(false) // shows "Loading…" so the tap visibly does something
+    await loadSaved()
+  }, [loadSaved])
+
+  // Try again by itself the moment the phone is back online.
+  useEffect(() => {
+    if (!loadError) return
+    const onOnline = () => void retryLoad()
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [loadError, retryLoad])
 
   const configure = useCallback(
     async (cfg: StoreConfig) => {
@@ -166,6 +191,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const disconnect = useCallback(() => {
     clearStoreConfig()
     clearSavedEmail()
+    // Leave any "couldn't connect" / "new token needed" screen behind with the connection.
+    setLoadError(null)
+    setTokenExpired(false)
     setStore(null)
     setSettings(null)
     setLedger(null)
@@ -488,6 +516,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         importBackup,
         flushSaves,
         tokenExpired,
+        loadError,
+        retryLoad,
         replaceToken,
         clearError: () => setError(null),
       }}

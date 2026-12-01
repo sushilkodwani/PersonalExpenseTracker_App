@@ -24,6 +24,23 @@ export class GitHubApiError extends Error {
   }
 }
 
+/** Plain-words reason a GitHub request failed, for screens that have room for one line. */
+export function describeGitHubError(e: unknown): string {
+  if (e instanceof GitHubApiError) {
+    if (e.status === 403 || e.status === 429) {
+      return 'GitHub refused the request: the token may not have access to the data repo, or the hourly request limit was reached.'
+    }
+    if (e.status === 404) return 'The data repo was not found with this token. Check the repo name and that the token can access it.'
+    if (e.status >= 500) return 'GitHub is having problems right now.'
+    return e.message
+  }
+  // fetch() rejects with a TypeError when there is no connection (Chrome, Firefox and Safari alike).
+  if (e instanceof TypeError || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    return 'No connection. Check your internet.'
+  }
+  return (e as Error)?.message || 'Something went wrong.'
+}
+
 /** Verify the token can see the repo. Throws GitHubApiError on failure. */
 export async function verifyRepoAccess(cfg: GitHubConfig): Promise<void> {
   const res = await fetch(`${API}/repos/${cfg.owner}/${cfg.repo}`, { headers: headers(cfg) })
