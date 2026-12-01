@@ -3,8 +3,10 @@ import { ChangePasswordDialog } from '../components/ChangePasswordDialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { NotificationsCard } from '../components/NotificationsCard'
 import { PromptDialog } from '../components/PromptDialog'
+import { SetPasswordDialog } from '../components/SetPasswordDialog'
 import { formatDate, tokenExpiryStatus } from '../lib/dates'
 import { downloadFile, fullBackupJson, monthsToCsv, parseBackupJson } from '../lib/export'
+import { isLeakedLockPassword } from '../lib/legacy'
 import { clearSessionUnlock } from '../lib/session'
 import { APP_BUILT_AT, APP_VERSION, reloadToLatest } from '../lib/version'
 import { useApp } from '../store/AppContext'
@@ -32,6 +34,7 @@ export function SettingsScreen({ onNavigate }: { onNavigate: (screen: SettingsSu
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [settingPin, setSettingPin] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
+  const [settingPassword, setSettingPassword] = useState(false)
   const [pendingRestore, setPendingRestore] = useState<ReturnType<typeof parseBackupJson> | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -41,10 +44,13 @@ export function SettingsScreen({ onNavigate }: { onNavigate: (screen: SettingsSu
   const recurringActive = (settings.recurring ?? []).filter((r) => r.active).length
   const budgetCount = Object.keys(settings.budgets ?? {}).length
 
+  const leakedPassword = !!settings.monthLockPassword && isLeakedLockPassword(settings.monthLockPassword)
+
   function saveMonthLockPassword(next: string) {
     if (!settings) return
     updateSettings({ ...settings, monthLockPassword: next })
     setChangingPassword(false)
+    setSettingPassword(false)
   }
 
   function savePin(value: string) {
@@ -189,10 +195,31 @@ export function SettingsScreen({ onNavigate }: { onNavigate: (screen: SettingsSu
             </div>
             <div className="p-4 text-sm">
               <p className="muted">Password asked for when unlocking a locked month.</p>
-              <button className="mt-3 font-medium text-indigo-600" onClick={() => setChangingPassword(true)}>
-                Change month-lock password
+              {leakedPassword && (
+                <p className="mt-2 font-medium text-red-600">
+                  This password was published in the app’s old public code. Change it now.
+                </p>
+              )}
+              {!settings.monthLockPassword && (
+                <p className="mt-2 muted">None set yet — you’ll be asked to create one the first time you lock a month.</p>
+              )}
+              <button
+                className="mt-3 font-medium text-indigo-600"
+                onClick={() => (settings.monthLockPassword ? setChangingPassword(true) : setSettingPassword(true))}
+              >
+                {settings.monthLockPassword ? 'Change month-lock password' : 'Set month-lock password'}
               </button>
             </div>
+            {storeKind === 'github' && (
+              <div className="p-4 text-sm">
+                <p className="font-medium">Admin email</p>
+                <p className={`mt-1 ${settings.adminEmail ? 'text-emerald-600' : 'muted'}`}>
+                  {settings.adminEmail
+                    ? '✓ Saved in your data repo — it is not written in the app’s code.'
+                    : 'Not saved in your data repo yet. It saves by itself when you open the app on the admin phone.'}
+                </p>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -264,6 +291,8 @@ export function SettingsScreen({ onNavigate }: { onNavigate: (screen: SettingsSu
           onCancel={() => setChangingPassword(false)}
         />
       )}
+
+      {settingPassword && <SetPasswordDialog onSave={saveMonthLockPassword} onCancel={() => setSettingPassword(false)} />}
 
       {settingPin && (
         <PromptDialog

@@ -4,6 +4,7 @@ import { ExpenseModal, type ExpensePrefill } from '../components/ExpenseModal'
 import { MonthEditDialog } from '../components/MonthEditDialog'
 import { PrintReport } from '../components/PrintReport'
 import { PromptDialog } from '../components/PromptDialog'
+import { SetPasswordDialog } from '../components/SetPasswordDialog'
 import { SwipeRow } from '../components/SwipeRow'
 import { UndoSnackbar } from '../components/UndoSnackbar'
 import { collectNameStats } from '../lib/history'
@@ -22,7 +23,7 @@ import type { ExpenseItem, Month, Person, SectionInstance } from '../types'
 import { PEOPLE, PERSON_LABELS } from '../types'
 
 export function MonthView({ month }: { month: Month }) {
-  const { settings, updateMonth, monthIds, months, loadAllMonths, canEdit } = useApp()
+  const { settings, updateSettings, updateMonth, monthIds, months, loadAllMonths, canEdit, isAdmin } = useApp()
   const [person, setPerson] = useState<Person>('sush')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [addingTo, setAddingTo] = useState<string | null>(null)
@@ -35,6 +36,8 @@ export function MonthView({ month }: { month: Month }) {
   const [confirmMoveSectionId, setConfirmMoveSectionId] = useState<string | null>(null)
   const [showUnlockPrompt, setShowUnlockPrompt] = useState(false)
   const [unlockError, setUnlockError] = useState<string | null>(null)
+  const [showSetLockPassword, setShowSetLockPassword] = useState(false)
+  const [lockNotice, setLockNotice] = useState<string | null>(null)
   const [pendingUndo, setPendingUndo] = useState<{ person: Person; sectionId: string; item: ExpenseItem; index: number } | null>(
     null,
   )
@@ -180,9 +183,29 @@ export function MonthView({ month }: { month: Month }) {
     updateMonth({ ...month, people: { ...month.people, [person]: { ...pm, salary: value } } })
   }
 
-  function lockMonth() {
-    if (!canEdit) return
+  function requestLock() {
+    if (!canEdit || !settings) return
+    if (!settings.monthLockPassword) {
+      // There is no built-in password: the admin creates one the first time a month is locked.
+      if (isAdmin) setShowSetLockPassword(true)
+      else setLockNotice('Locking needs a month-lock password. Ask the admin to set one first (Settings → Security).')
+      return
+    }
     updateMonth({ ...month, locked: true })
+  }
+
+  function requestUnlock() {
+    if (!canEdit) return
+    // A month locked before any password existed has nothing to ask for — don't strand it.
+    if (!settings?.monthLockPassword) updateMonth({ ...month, locked: false })
+    else setShowUnlockPrompt(true)
+  }
+
+  function saveFirstLockPassword(password: string) {
+    if (!settings || !isAdmin) return
+    updateSettings({ ...settings, monthLockPassword: password })
+    updateMonth({ ...month, locked: true })
+    setShowSetLockPassword(false)
   }
 
   function submitUnlock(pw: string) {
@@ -299,7 +322,7 @@ export function MonthView({ month }: { month: Month }) {
                   </button>
                   <button
                     className="text-xs font-semibold text-indigo-600"
-                    onClick={locked ? () => setShowUnlockPrompt(true) : lockMonth}
+                    onClick={locked ? requestUnlock : requestLock}
                   >
                     {locked ? 'Unlock' : 'Lock this month'}
                   </button>
@@ -542,6 +565,19 @@ export function MonthView({ month }: { month: Month }) {
             setUnlockError(null)
           }}
         />
+      )}
+
+      {showSetLockPassword && (
+        <SetPasswordDialog
+          title="Set a month-lock password"
+          confirmLabel="Set & lock"
+          onSave={saveFirstLockPassword}
+          onCancel={() => setShowSetLockPassword(false)}
+        />
+      )}
+
+      {lockNotice && (
+        <ConfirmDialog message={lockNotice} confirmLabel="OK" onConfirm={() => setLockNotice(null)} onCancel={() => setLockNotice(null)} />
       )}
 
       {pendingUndo && (

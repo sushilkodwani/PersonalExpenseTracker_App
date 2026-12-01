@@ -102,7 +102,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const canEdit = role === 'admin' || role === 'edit'
   const isAdmin = role === 'admin'
 
-  const initFromStore = useCallback(async (s: DataStore) => {
+  /**
+   * `claimAdminEmail` is passed only by first-time setup. If the repo has no settings yet,
+   * that person becomes the admin — nothing in the app's code names an admin. Restoring a
+   * saved connection at startup never claims anything.
+   */
+  const initFromStore = useCallback(async (s: DataStore, claimAdminEmail?: string | null) => {
     const loaded = await s.loadSettings()
     let effective: Settings
     if (loaded) {
@@ -113,7 +118,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await s.saveSettings(effective, true)
       }
     } else {
-      effective = defaultSettings()
+      effective = { ...defaultSettings(), ...(claimAdminEmail ? { adminEmail: claimAdminEmail.trim().toLowerCase() } : {}) }
       await s.saveSettings(effective)
     }
     const loadedLedger = await s.loadLedger()
@@ -151,7 +156,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const configure = useCallback(
     async (cfg: StoreConfig) => {
-      await initFromStore(createStore(cfg))
+      // SetupScreen saves the email just before calling this, so it's the one to claim with.
+      await initFromStore(createStore(cfg), cfg.kind === 'github' ? getSavedEmail() : null)
       saveStoreConfig(cfg)
     },
     [initFromStore],
@@ -424,7 +430,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const importBackup = useCallback(
     async (nextSettings: Settings, nextMonths: Record<string, Month>) => {
       if (!store || !isAdmin) return
-      const normalized = normalizeSettings(nextSettings)
+      // A restore must never change who the admin is, nor quietly bring back an old
+      // month-lock password from an out-of-date backup.
+      const normalized = normalizeSettings({
+        ...nextSettings,
+        adminEmail: settings?.adminEmail ?? nextSettings.adminEmail,
+        monthLockPassword: settings?.monthLockPassword ?? nextSettings.monthLockPassword,
+      })
       await store.saveSettings(normalized, true)
       for (const month of Object.values(nextMonths)) {
         await store.saveMonth(month, true)
@@ -433,8 +445,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setMonths(nextMonths)
       setMonthIds(Object.keys(nextMonths).sort())
     },
-    [store, isAdmin],
+    [store, isAdmin, settings],
   )
+
+  // Move the admin's identity into the data repo. Only the admin's own phone does this, once:
+  // after it, the data repo — not the app's code — says who the admin is.
+  useEffect(() => {
+    if (store?.kind !== 'github' || !settings || role !== 'admin' || settings.adminEmail || !currentUserEmail) return
+    updateSettings({ ...settings, adminEmail: currentUserEmail.trim().toLowerCase() })
+  }, [store, settings, role, currentUserEmail, updateSettings])
 
   return (
     <Ctx.Provider

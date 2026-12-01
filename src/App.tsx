@@ -24,6 +24,7 @@ import { SettingsScreen, type SettingsSubScreen } from './screens/SettingsScreen
 import { SetupScreen } from './screens/SetupScreen'
 import { DataRepoScreen } from './screens/DataRepoScreen'
 import { TOKEN_WARN_DAYS, tokenExpiryStatus } from './lib/dates'
+import { isLeakedLockPassword } from './lib/legacy'
 import { TokenGateScreen } from './screens/TokenGateScreen'
 import { useApp } from './store/AppContext'
 
@@ -235,6 +236,20 @@ export default function App() {
             ✕
           </button>
         </div>
+      )}
+
+      {/* The old built-in month-lock password was published in the app's code: make the admin replace it. */}
+      {isAdmin && settings?.monthLockPassword && isLeakedLockPassword(settings.monthLockPassword) && (
+        <button
+          className="no-print mx-4 mt-3 block w-[calc(100%-2rem)] rounded-lg bg-red-50 px-4 py-3 text-left text-sm text-red-700 dark:bg-red-950 dark:text-red-200"
+          onClick={() => {
+            setTab('settings')
+            setSubScreen(null)
+          }}
+        >
+          <b>Change your month-lock password.</b> The current one was published in the app’s old public code — tap to open
+          Settings → Security.
+        </button>
       )}
 
       {/* Token banners: rejected token (after "Not now"), or expiry coming up (admin) */}

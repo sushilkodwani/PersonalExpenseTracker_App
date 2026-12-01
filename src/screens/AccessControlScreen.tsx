@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { ADMIN_EMAIL } from '../lib/auth'
 import { useApp } from '../store/AppContext'
 import type { UserAccessEntry, UserAccessRole } from '../types'
 
 export function AccessControlScreen() {
-  const { settings, updateSettings, isAdmin } = useApp()
+  const { settings, updateSettings, isAdmin, currentUserEmail } = useApp()
   const [adding, setAdding] = useState(false)
   const [pendingRemove, setPendingRemove] = useState<string | null>(null)
 
@@ -14,11 +13,14 @@ export function AccessControlScreen() {
     return <p className="p-6 text-center text-sm muted">Only the admin can manage access.</p>
   }
   const users = settings.userAccess ?? []
+  // Only the admin gets here, so the signed-in email is the admin's even before it has been
+  // saved into the data repo.
+  const adminEmail = (settings.adminEmail ?? currentUserEmail ?? '').toLowerCase()
 
   function addUser(email: string, role: UserAccessRole) {
     if (!settings) return
     const normalized = email.trim().toLowerCase()
-    if (!normalized || normalized === ADMIN_EMAIL) return
+    if (!normalized || normalized === adminEmail) return
     const withoutExisting = (settings.userAccess ?? []).filter((u) => u.email.toLowerCase() !== normalized)
     updateSettings({ ...settings, userAccess: [...withoutExisting, { email: normalized, role }] })
     setAdding(false)
@@ -48,7 +50,7 @@ export function AccessControlScreen() {
       <div className="card divide-y divider">
         <div className="flex items-center justify-between px-4 py-3">
           <div>
-            <div className="font-medium">{ADMIN_EMAIL}</div>
+            <div className="font-medium">{adminEmail}</div>
             <div className="text-xs muted">Admin · full access</div>
           </div>
         </div>
@@ -82,7 +84,7 @@ export function AccessControlScreen() {
         + Add person
       </button>
 
-      {adding && <AddUserDialog existing={users} onSave={addUser} onClose={() => setAdding(false)} />}
+      {adding && <AddUserDialog existing={users} adminEmail={adminEmail} onSave={addUser} onClose={() => setAdding(false)} />}
 
       {pendingRemove && (
         <ConfirmDialog
@@ -100,10 +102,12 @@ export function AccessControlScreen() {
 
 function AddUserDialog({
   existing,
+  adminEmail,
   onSave,
   onClose,
 }: {
   existing: UserAccessEntry[]
+  adminEmail: string
   onSave: (email: string, role: UserAccessRole) => void
   onClose: () => void
 }) {
@@ -111,7 +115,7 @@ function AddUserDialog({
   const [role, setRole] = useState<UserAccessRole>('view')
 
   const normalized = email.trim().toLowerCase()
-  const isDuplicate = normalized === ADMIN_EMAIL || existing.some((u) => u.email.toLowerCase() === normalized)
+  const isDuplicate = normalized === adminEmail || existing.some((u) => u.email.toLowerCase() === normalized)
   const valid = normalized.includes('@') && !isDuplicate
 
   return (

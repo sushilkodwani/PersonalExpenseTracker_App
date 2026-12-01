@@ -1,13 +1,6 @@
 import type { Settings } from '../types'
 import { uuid } from './uuid'
 
-/**
- * Seed value for the month-unlock password, written into the data store on
- * first load. It lives in the store from then on and is changed in Settings —
- * this constant is only the one-time starting point for existing data.
- */
-const INITIAL_MONTH_LOCK_PASSWORD = '435120'
-
 // Seeded on first run from the user's existing Apple Notes structure.
 // Everything here is editable in Settings afterwards.
 export function defaultSettings(): Settings {
@@ -57,22 +50,21 @@ export function defaultSettings(): Settings {
     ],
     recurring: [],
     budgets: {},
-    monthLockPassword: INITIAL_MONTH_LOCK_PASSWORD,
+    // No month-lock password until the admin sets one — there is no built-in default.
   }
 }
 
 /**
- * Settings files written before recurring items / budgets / the month-lock
- * password existed are still valid on disk; fill in the gaps so the rest of the
- * app can assume the fields are present. Existing data keeps the password it
- * was already using.
+ * Settings files written before recurring items / budgets existed are still valid
+ * on disk; fill in the gaps so the rest of the app can assume those fields are
+ * present. Security fields (month-lock password, admin email) are passed through
+ * untouched and never invented here.
  */
 export function normalizeSettings(loaded: Settings): Settings {
   return {
     ...loaded,
     recurring: loaded.recurring ?? [],
     budgets: loaded.budgets ?? {},
-    monthLockPassword: loaded.monthLockPassword ?? INITIAL_MONTH_LOCK_PASSWORD,
     userAccess: loaded.userAccess ?? [],
   }
 }

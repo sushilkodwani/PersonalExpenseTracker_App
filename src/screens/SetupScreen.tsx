@@ -22,11 +22,12 @@ export function SetupScreen() {
       const normalizedEmail = email.trim().toLowerCase()
       await verifyRepoAccess(cfg)
 
-      // Check access before connecting — settings.json may not exist yet on a
-      // brand-new repo, in which case only the hardcoded admin can proceed.
+      // Check access before connecting. On a brand-new repo there are no settings yet, so
+      // whoever sets it up first becomes its admin; on an existing one the email must be
+      // the admin's or be on the access list.
       const existing = await peekSettings(cfg)
       const role = resolveRole(normalizedEmail, existing)
-      if (role === 'denied') {
+      if (existing && role === 'denied') {
         setError('Access denied — this email has not been granted access. Ask the admin to add you first.')
         return
       }
@@ -90,7 +91,7 @@ export function SetupScreen() {
           <p className="-mt-2 text-xs muted">Used to check what access you've been granted. The admin adds emails in Settings.</p>
           <label className="text-sm font-medium">
             GitHub username
-            <input className="input mt-1" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="e.g. kaushik" autoCapitalize="none" />
+            <input className="input mt-1" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="your GitHub username" autoCapitalize="none" />
           </label>
           <label className="text-sm font-medium">
             Data repo name

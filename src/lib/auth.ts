@@ -1,7 +1,5 @@
 import type { Settings, UserAccessRole } from '../types'
-
-/** The one account that always has full access, regardless of what's in settings.json. */
-export const ADMIN_EMAIL = 'sushilkodwani15@gmail.com'
+import { isLegacyAdminEmail } from './legacy'
 
 export type AccessRole = 'admin' | UserAccessRole | 'denied'
 
@@ -9,11 +7,19 @@ export type AccessRole = 'admin' | UserAccessRole | 'denied'
  * Resolves what an email can do against the current settings. Re-run this on
  * every app load (not cached) so a permission change by the admin takes effect
  * the next time the other person opens the app.
+ *
+ * The admin is whoever `settings.adminEmail` names — that lives in the data repo,
+ * not in this public code. (Transition: until a phone has saved that field, the
+ * admin is also recognised by a fingerprint, see legacy.ts.)
  */
-export function resolveRole(email: string, settings: Pick<Settings, 'userAccess'> | null | undefined): AccessRole {
+export function resolveRole(
+  email: string,
+  settings: Pick<Settings, 'userAccess' | 'adminEmail'> | null | undefined,
+): AccessRole {
   const normalized = email.trim().toLowerCase()
   if (!normalized) return 'denied'
-  if (normalized === ADMIN_EMAIL) return 'admin'
+  const adminEmail = settings?.adminEmail?.trim().toLowerCase()
+  if ((adminEmail && normalized === adminEmail) || isLegacyAdminEmail(normalized)) return 'admin'
   const entry = settings?.userAccess?.find((u) => u.email.trim().toLowerCase() === normalized)
   return entry?.role ?? 'denied'
 }

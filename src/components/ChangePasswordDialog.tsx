@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isLeakedLockPassword } from '../lib/legacy'
 
 /**
  * Changing the month-unlock password requires knowing the current one — the
@@ -26,6 +27,10 @@ export function ChangePasswordDialog({
     }
     if (next.trim().length < 4) {
       setError('New password must be at least 4 characters.')
+      return
+    }
+    if (isLeakedLockPassword(next)) {
+      setError('That password was published in the app’s old public code. Choose a different one.')
       return
     }
     if (next !== confirm) {

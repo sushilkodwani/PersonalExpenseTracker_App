@@ -45,8 +45,17 @@ export interface Settings {
   savingsGoalPerYear?: number
   /** Soft app-open lock. Not a security boundary — single-user app. */
   appPin?: string
-  /** Password required to unlock a finalized month for editing. */
+  /**
+   * Password required to unlock a finalized month for editing. Stored here, in the data
+   * repo, never in the app's code. Absent until the admin sets one.
+   */
   monthLockPassword?: string
+  /**
+   * The admin's email (lower case). Lives in the data repo so it isn't written in the
+   * app's public code. Saved automatically by the admin's own phone; restoring a backup
+   * never changes it.
+   */
+  adminEmail?: string
   /**
    * Emails (other than the hardcoded admin) allowed to access this data, and
    * whether they can edit or only view. Enforced client-side only — anyone
