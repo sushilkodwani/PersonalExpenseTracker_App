@@ -93,6 +93,8 @@ export interface Month {
   id: string // YYYY-MM
   people: Record<Person, PersonMonth>
   locked?: boolean
+  /** Every item is paid and the month is closed for good. Only counts while `locked` too (see monthStatus). */
+  settled?: boolean
 }
 
 /** Someone outside the household you either owe money to or are owed by. */

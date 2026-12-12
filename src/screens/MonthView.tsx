@@ -11,7 +11,9 @@ import { collectNameStats } from '../lib/history'
 import {
   categoryTotals,
   fmt,
+  monthFullyPaid,
   monthLabel,
+  monthStatus,
   personRemaining,
   personSpend,
   sectionFullyPaid,
@@ -36,7 +38,9 @@ export function MonthView({ month }: { month: Month }) {
   const [confirmMoveSectionId, setConfirmMoveSectionId] = useState<string | null>(null)
   const [showUnlockPrompt, setShowUnlockPrompt] = useState(false)
   const [unlockError, setUnlockError] = useState<string | null>(null)
-  const [showSetLockPassword, setShowSetLockPassword] = useState(false)
+  // Which action is waiting for the first lock password to be created.
+  const [showSetLockPassword, setShowSetLockPassword] = useState<false | 'lock' | 'settle'>(false)
+  const [confirmSettle, setConfirmSettle] = useState(false)
   const [lockNotice, setLockNotice] = useState<string | null>(null)
   const [pendingUndo, setPendingUndo] = useState<{ person: Person; sectionId: string; item: ExpenseItem; index: number } | null>(
     null,
@@ -59,6 +63,8 @@ export function MonthView({ month }: { month: Month }) {
   const pm = month.people[person]
   const otherPerson: Person = person === 'sush' ? 'khush' : 'sush'
   const locked = !!month.locked
+  const settled = monthStatus(month) === 'settled'
+  const fullyPaid = monthFullyPaid(month)
   // Locking is a per-month toggle; view-only is a per-person role. Either one
   // means no edits — everything below disables the same way for both.
   const readOnly = locked || !canEdit
@@ -183,28 +189,43 @@ export function MonthView({ month }: { month: Month }) {
     updateMonth({ ...month, people: { ...month.people, [person]: { ...pm, salary: value } } })
   }
 
+  /** False (after prompting) when locking isn't possible yet because no password exists. */
+  function hasLockPassword(intent: 'lock' | 'settle'): boolean {
+    if (settings?.monthLockPassword) return true
+    // There is no built-in password: the admin creates one the first time a month is locked.
+    if (isAdmin) setShowSetLockPassword(intent)
+    else setLockNotice('Locking needs a month-lock password. Ask the admin to set one first (Settings → Security).')
+    return false
+  }
+
   function requestLock() {
-    if (!canEdit || !settings) return
-    if (!settings.monthLockPassword) {
-      // There is no built-in password: the admin creates one the first time a month is locked.
-      if (isAdmin) setShowSetLockPassword(true)
-      else setLockNotice('Locking needs a month-lock password. Ask the admin to set one first (Settings → Security).')
-      return
-    }
-    updateMonth({ ...month, locked: true })
+    if (!canEdit || !hasLockPassword('lock')) return
+    updateMonth({ ...month, locked: true, settled: false })
+  }
+
+  function requestSettle() {
+    if (!canEdit || !fullyPaid) return
+    // An already-locked month can be settled as it is.
+    if (!locked && !hasLockPassword('settle')) return
+    setConfirmSettle(true)
+  }
+
+  function settleMonth() {
+    if (canEdit && fullyPaid) updateMonth({ ...month, locked: true, settled: true })
+    setConfirmSettle(false)
   }
 
   function requestUnlock() {
     if (!canEdit) return
     // A month locked before any password existed has nothing to ask for — don't strand it.
-    if (!settings?.monthLockPassword) updateMonth({ ...month, locked: false })
+    if (!settings?.monthLockPassword) updateMonth({ ...month, locked: false, settled: false })
     else setShowUnlockPrompt(true)
   }
 
   function saveFirstLockPassword(password: string) {
     if (!settings || !isAdmin) return
     updateSettings({ ...settings, monthLockPassword: password })
-    updateMonth({ ...month, locked: true })
+    updateMonth({ ...month, locked: true, settled: showSetLockPassword === 'settle' && fullyPaid })
     setShowSetLockPassword(false)
   }
 
@@ -214,7 +235,7 @@ export function MonthView({ month }: { month: Month }) {
       setUnlockError('Incorrect password.')
       return
     }
-    updateMonth({ ...month, locked: false })
+    updateMonth({ ...month, locked: false, settled: false })
     setShowUnlockPrompt(false)
     setUnlockError(null)
   }
@@ -251,6 +272,31 @@ export function MonthView({ month }: { month: Month }) {
       <PrintReport month={month} settings={settings} />
 
       <div className="no-print">
+        {/* Appears once everything is paid; unticking reopens the month (password needed). */}
+        {(settled || (fullyPaid && canEdit)) && (
+          <label
+            className={`card mx-4 mt-4 flex items-center gap-3 p-4 ${
+              settled ? 'bg-emerald-50 ring-1 ring-emerald-300 dark:bg-emerald-950/40 dark:ring-emerald-800' : ''
+            }`}
+          >
+            <input
+              type="checkbox"
+              className="h-5 w-5 shrink-0 accent-emerald-600"
+              checked={settled}
+              disabled={!canEdit}
+              onChange={() => (settled ? requestUnlock() : requestSettle())}
+            />
+            <span>
+              <span className={`block text-sm font-semibold ${settled ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
+                {settled ? 'Month settled' : 'Mark month as settled'}
+              </span>
+              <span className="block text-xs muted">
+                {!settled ? 'Everything is paid. This locks the month.' : canEdit ? 'Untick to reopen it.' : 'Everything is paid.'}
+              </span>
+            </span>
+          </label>
+        )}
+
         {/* Person tabs */}
         <div className="flex gap-2 p-4 pb-0">
           {PEOPLE.map((p) => (
@@ -308,8 +354,8 @@ export function MonthView({ month }: { month: Month }) {
             </div>
           )}
           <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
-            <span className={`text-xs font-medium ${locked ? 'text-amber-600' : !canEdit ? 'text-amber-600' : 'muted'}`}>
-              {locked ? '🔒 Locked — no edits allowed' : !canEdit ? '👁 View only' : 'Unlocked'}
+            <span className={`text-xs font-medium ${settled ? 'text-emerald-600' : locked || !canEdit ? 'text-amber-600' : 'muted'}`}>
+              {settled ? '✅ Settled — no edits allowed' : locked ? '🔒 Locked — no edits allowed' : !canEdit ? '👁 View only' : 'Unlocked'}
             </span>
             <span className="flex gap-4">
               <button className="text-xs font-semibold text-indigo-600" onClick={() => window.print()}>
@@ -564,6 +610,16 @@ export function MonthView({ month }: { month: Month }) {
             setShowUnlockPrompt(false)
             setUnlockError(null)
           }}
+        />
+      )}
+
+      {confirmSettle && (
+        <ConfirmDialog
+          title={`Settle ${monthLabel(month.id)}?`}
+          message="The month is marked settled and locked. Reopening it needs the month-lock password."
+          confirmLabel="Mark settled"
+          onConfirm={settleMonth}
+          onCancel={() => setConfirmSettle(false)}
         />
       )}
 

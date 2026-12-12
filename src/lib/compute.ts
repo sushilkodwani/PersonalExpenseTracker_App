@@ -15,6 +15,23 @@ export function sectionFullyPaid(section: SectionInstance): boolean {
   return section.items.length > 0 && section.items.every((i) => i.paid)
 }
 
+/** True when the month has at least one item and every item, for both people, is paid. */
+export function monthFullyPaid(month: Month): boolean {
+  const items = walkItems(month)
+  return items.length > 0 && items.every(({ item }) => item.paid)
+}
+
+export type MonthStatus = 'open' | 'locked' | 'settled'
+
+/**
+ * Settled needs all three: flagged, still locked, and still fully paid. So a month
+ * reopened or changed by a phone on an older version never shows as settled by mistake.
+ */
+export function monthStatus(month: Month): MonthStatus {
+  if (!month.locked) return 'open'
+  return month.settled && monthFullyPaid(month) ? 'settled' : 'locked'
+}
+
 export function personSpend(pm: PersonMonth): number {
   return pm.sections.reduce((sum, s) => sum + sectionSpend(s), 0)
 }

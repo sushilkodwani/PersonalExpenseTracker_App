@@ -312,8 +312,10 @@ repo.
   months.
 - **Charts.** Month, Year (April to March), All Time and a custom Range:
   categories, sections, the two people side by side, and trends.
-- **Locking.** A finished month can be locked; unlocking needs the month-lock
-  password.
+- **Locking and settling.** A month can be locked; unlocking needs the month-lock
+  password. Once **every item** (both people) is ticked paid, a **Mark month as
+  settled** box appears at the top; it locks the month and turns its card green. The
+  month list shows open (white), locked (amber) and settled (green) months.
 - **Print / PDF.** A month as a clean report (on iPhone: Print → Share → Save as PDF).
 - **Import from Apple Notes.** Paste a month's notes; the app previews the rows
   before importing.
